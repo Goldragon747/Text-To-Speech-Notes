@@ -77,6 +77,10 @@ export function useNotes() {
         cleanupMode: CleanupMode;
         cleanup: CleanupResult;
         transcriptDurationMs?: number;
+        transcriptionProvider?: VoiceNote["transcriptionProvider"];
+        transcriptionLanguageCode?: VoiceNote["transcriptionLanguageCode"];
+        transcriptionLanguageProbability?: VoiceNote["transcriptionLanguageProbability"];
+        transcriptWordCount?: VoiceNote["transcriptWordCount"];
     }) => {
         const timestamp = new Date().toISOString();
 
@@ -90,6 +94,11 @@ export function useNotes() {
             tags: input.cleanup.tags,
             cleanupMode: input.cleanupMode,
             transcriptDurationMs: input.transcriptDurationMs,
+            transcriptionProvider: input.transcriptionProvider,
+            transcriptionLanguageCode: input.transcriptionLanguageCode,
+            transcriptionLanguageProbability:
+                input.transcriptionLanguageProbability,
+            transcriptWordCount: input.transcriptWordCount,
             createdAt: timestamp,
             updatedAt: timestamp,
             audio: {

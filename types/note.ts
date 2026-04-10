@@ -9,6 +9,7 @@ export interface NoteAudio {
     provider: "elevenlabs" | "demo";
     voiceId?: string;
     mimeType?: string;
+    audioUrl?: string;
     generatedAt?: string;
     message?: string;
 }
@@ -23,6 +24,10 @@ export interface VoiceNote {
     tags: string[];
     cleanupMode: CleanupMode;
     transcriptDurationMs?: number;
+    transcriptionProvider?: TranscriptionResponse["provider"];
+    transcriptionLanguageCode?: string;
+    transcriptionLanguageProbability?: number;
+    transcriptWordCount?: number;
     createdAt: string;
     updatedAt: string;
     audio: NoteAudio;
@@ -38,7 +43,10 @@ export interface CleanupResult {
 export interface TranscriptionResponse {
     transcript: string;
     durationMs: number;
-    provider: "demo" | "configured-stub";
+    provider: "browser-speech" | "demo" | "elevenlabs";
+    languageCode?: string;
+    languageProbability?: number;
+    wordCount?: number;
 }
 
 export interface SpeechResponse {
@@ -46,6 +54,7 @@ export interface SpeechResponse {
     provider: NoteAudio["provider"];
     voiceId: string;
     mimeType: string;
+    audioUrl?: string;
     message: string;
 }
 
@@ -54,4 +63,6 @@ export interface RecorderPayload {
     durationMs: number;
     mimeType: string;
     previewUrl: string;
+    transcript?: string;
+    transcriptProvider?: Extract<TranscriptionResponse["provider"], "browser-speech">;
 }

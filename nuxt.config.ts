@@ -1,3 +1,9 @@
+const env = (
+    globalThis as typeof globalThis & {
+        process?: { env?: Record<string, string | undefined> };
+    }
+).process?.env || {};
+
 export default defineNuxtConfig({
     compatibilityDate: "2026-04-09",
     devtools: { enabled: true },
@@ -19,9 +25,19 @@ export default defineNuxtConfig({
 
     runtimeConfig: {
         aiCleanupApiKey: "",
-        transcriptionApiKey: "",
-        elevenLabsApiKey: "",
-        elevenLabsVoiceId: "",
+        transcriptionApiKey:
+            env.NUXT_TRANSCRIPTION_API_KEY ||
+            env.NUXT_ELEVENLABS_API_KEY ||
+            env.NUXT_ELEVEN_LABS_API_KEY ||
+            "",
+        elevenLabsApiKey:
+            env.NUXT_ELEVENLABS_API_KEY ||
+            env.NUXT_ELEVEN_LABS_API_KEY ||
+            "",
+        elevenLabsVoiceId:
+            env.NUXT_ELEVENLABS_VOICE_ID ||
+            env.NUXT_ELEVEN_LABS_VOICE_ID ||
+            "",
         public: {
             appName: "Voice Notes Lab",
         },

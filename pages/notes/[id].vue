@@ -10,6 +10,7 @@ const note = computed(() => getNoteById(noteId.value));
 const editableText = ref("");
 const speechStatus = ref<"idle" | "loading" | "error">("idle");
 const speechMessage = ref("");
+const audioUrl = computed(() => note.value?.audio.audioUrl || "");
 
 onMounted(() => {
     hydrate();
@@ -41,7 +42,7 @@ const generateSpeech = async () => {
     }
 
     speechStatus.value = "loading";
-    speechMessage.value = "Checking speech generation route...";
+    speechMessage.value = "Generating speech with ElevenLabs...";
 
     try {
         const result = await $fetch<SpeechResponse>("/api/speech", {
@@ -61,6 +62,7 @@ const generateSpeech = async () => {
                 provider: result.provider,
                 voiceId: result.voiceId,
                 mimeType: result.mimeType,
+                audioUrl: result.audioUrl,
                 generatedAt: new Date().toISOString(),
                 message: result.message,
             },
@@ -102,15 +104,11 @@ const formatDate = (value: string) =>
             <header class="panel p-7">
                 <div class="flex flex-wrap items-start justify-between gap-5">
                     <div>
-                        <NuxtLink to="/" class="label inline-block"
-                            >Back to capture</NuxtLink
-                        >
+                        <NuxtLink to="/" class="label inline-block">Back to capture</NuxtLink>
                         <h1 class="mt-2 text-5xl text-sand">
                             {{ note.title }}
                         </h1>
-                        <p
-                            class="mt-4 max-w-3xl text-base leading-7 text-sand/70"
-                        >
+                        <p class="mt-4 max-w-3xl text-base leading-7 text-sand/70">
                             {{ note.summary }}
                         </p>
                     </div>
@@ -136,22 +134,15 @@ const formatDate = (value: string) =>
                             <h2 class="text-3xl text-sand">Editable output</h2>
                         </div>
 
-                        <button
-                            class="action-button border border-white/10 bg-white/5 text-sand hover:bg-white/10"
-                            @click="saveEdit"
-                        >
+                        <button class="action-button border border-white/10 bg-white/5 text-sand hover:bg-white/10"
+                            @click="saveEdit">
                             Save local edit
                         </button>
                     </div>
 
-                    <textarea
-                        v-model="editableText"
-                        class="field mt-6 min-h-[24rem] resize-none"
-                    />
+                    <textarea v-model="editableText" class="field mt-6 min-h-[24rem] resize-none" />
 
-                    <div
-                        class="mt-6 rounded-3xl border border-white/10 bg-black/15 p-5"
-                    >
+                    <div class="mt-6 rounded-3xl border border-white/10 bg-black/15 p-5">
                         <p class="label">Original input</p>
                         <p class="text-sm leading-7 text-sand/65">
                             {{ note.rawInput }}
@@ -164,25 +155,18 @@ const formatDate = (value: string) =>
                         <p class="label">Playback</p>
                         <h2 class="text-3xl text-sand">Speech generation</h2>
                         <p class="mt-4 text-sm leading-6 text-sand/65">
-                            The route is wired already. Right now it returns a
-                            guided response until ElevenLabs credentials and the
-                            actual synthesis call are added.
+                            Generate a spoken version of the cleaned note and
+                            keep the returned audio available for local replay.
                         </p>
 
-                        <div
-                            class="mt-6 rounded-3xl border border-white/10 bg-black/15 p-4 text-sm text-sand/70"
-                        >
-                            <div
-                                class="flex items-center justify-between gap-3"
-                            >
+                        <div class="mt-6 rounded-3xl border border-white/10 bg-black/15 p-4 text-sm text-sand/70">
+                            <div class="flex items-center justify-between gap-3">
                                 <span>Provider</span>
                                 <span class="pill">{{
                                     note.audio.provider
                                 }}</span>
                             </div>
-                            <div
-                                class="mt-3 flex items-center justify-between gap-3"
-                            >
+                            <div class="mt-3 flex items-center justify-between gap-3">
                                 <span>Status</span>
                                 <span class="pill">{{
                                     note.audio.status
@@ -195,16 +179,15 @@ const formatDate = (value: string) =>
                                     "No speech request has been made yet."
                                 }}
                             </p>
+
+                            <audio v-if="audioUrl" :src="audioUrl" controls class="mt-4 w-full" />
                         </div>
 
-                        <button
-                            class="action-button mt-6 w-full bg-coral text-ink hover:bg-[#ff936f]"
-                            :disabled="speechStatus === 'loading'"
-                            @click="generateSpeech"
-                        >
+                        <button class="action-button mt-6 w-full bg-coral text-ink hover:bg-[#ff936f]"
+                            :disabled="speechStatus === 'loading'" @click="generateSpeech">
                             {{
                                 speechStatus === "loading"
-                                    ? "Checking route..."
+                                    ? "Generating speech..."
                                     : "Generate playback"
                             }}
                         </button>
@@ -213,20 +196,31 @@ const formatDate = (value: string) =>
                     <section class="panel p-6">
                         <p class="label">Metadata</p>
                         <div class="space-y-3 text-sm text-sand/68">
-                            <div
-                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
-                            >
+                            <div v-if="note.transcriptionProvider"
+                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+                                Transcription provider:
+                                {{ note.transcriptionProvider }}
+                            </div>
+                            <div v-if="note.transcriptionLanguageCode"
+                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+                                Language:
+                                {{ note.transcriptionLanguageCode.toUpperCase() }}
+                                <template v-if="note.transcriptionLanguageProbability">
+                                    ({{ Math.round(note.transcriptionLanguageProbability * 100) }}% confidence)
+                                </template>
+                            </div>
+                            <div v-if="note.transcriptWordCount"
+                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+                                Transcript words: {{ note.transcriptWordCount }}
+                            </div>
+                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                                 Cleanup mode: {{ note.cleanupMode }}
                             </div>
-                            <div
-                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
-                            >
+                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                                 Created: {{ formatDate(note.createdAt) }}
                             </div>
-                            <div
-                                v-if="note.transcriptDurationMs"
-                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
-                            >
+                            <div v-if="note.transcriptDurationMs"
+                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                                 Clip length:
                                 {{
                                     Math.round(
@@ -239,8 +233,7 @@ const formatDate = (value: string) =>
 
                         <button
                             class="action-button mt-6 w-full border border-rose-300/30 bg-rose-300/10 text-rose-100 hover:bg-rose-300/15"
-                            @click="deleteNote"
-                        >
+                            @click="deleteNote">
                             Delete note
                         </button>
                     </section>
@@ -253,11 +246,7 @@ const formatDate = (value: string) =>
             <p class="mt-3 text-sand/65">
                 The selected note may have been removed from local storage.
             </p>
-            <NuxtLink
-                to="/"
-                class="action-button mt-6 bg-coral text-ink hover:bg-[#ff936f]"
-                >Return home</NuxtLink
-            >
+            <NuxtLink to="/" class="action-button mt-6 bg-coral text-ink hover:bg-[#ff936f]">Return home</NuxtLink>
         </div>
     </main>
 </template>

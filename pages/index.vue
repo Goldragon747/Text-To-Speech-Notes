@@ -21,8 +21,9 @@ onMounted(() => {
 
 const handleRecorded = (payload: RecorderPayload) => {
     latestRecording.value = payload;
-    statusMessage.value =
-        "Clip captured. Send it through the transcription and cleanup pipeline when you are ready.";
+    statusMessage.value = payload.transcript?.trim()
+        ? "Clip captured with a live browser transcript. Send it through cleanup when you are ready."
+        : "Clip captured. Send it through ElevenLabs transcription when you are ready.";
 };
 
 const runCleanup = async (rawText: string, cleanupMode: CleanupMode) => {
@@ -72,21 +73,37 @@ const submitVoice = async () => {
     statusMessage.value = "Transcribing and structuring the recorded clip...";
 
     try {
-        const formData = new FormData();
-        formData.append(
-            "audio",
-            latestRecording.value.blob,
-            `voice-note.${latestRecording.value.mimeType.split("/")[1] || "webm"}`,
-        );
-        formData.append("durationMs", `${latestRecording.value.durationMs}`);
+        let transcription: TranscriptionResponse;
 
-        const transcription = await $fetch<TranscriptionResponse>(
-            "/api/transcribe",
-            {
-                method: "POST",
-                body: formData,
-            },
-        );
+        if (latestRecording.value.transcript?.trim()) {
+            transcription = {
+                transcript: latestRecording.value.transcript.trim(),
+                durationMs: latestRecording.value.durationMs,
+                provider:
+                    latestRecording.value.transcriptProvider ||
+                    "browser-speech",
+                wordCount: latestRecording.value.transcript
+                    .trim()
+                    .split(/\s+/)
+                    .filter(Boolean).length,
+            };
+        } else {
+            const formData = new FormData();
+            formData.append(
+                "audio",
+                latestRecording.value.blob,
+                `voice-note.${latestRecording.value.mimeType.split("/")[1] || "webm"}`,
+            );
+            formData.append("durationMs", `${latestRecording.value.durationMs}`);
+
+            transcription = await $fetch<TranscriptionResponse>(
+                "/api/transcribe",
+                {
+                    method: "POST",
+                    body: formData,
+                },
+            );
+        }
 
         const cleanup = await runCleanup(
             transcription.transcript,
@@ -98,6 +115,11 @@ const submitVoice = async () => {
             cleanupMode: voiceMode.value,
             cleanup,
             transcriptDurationMs: latestRecording.value.durationMs,
+            transcriptionProvider: transcription.provider,
+            transcriptionLanguageCode: transcription.languageCode,
+            transcriptionLanguageProbability:
+                transcription.languageProbability,
+            transcriptWordCount: transcription.wordCount,
         });
 
         latestRecording.value = null;
@@ -125,14 +147,10 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
         <section class="grid gap-6 xl:grid-cols-[1.25fr_0.85fr]">
             <div class="space-y-6">
                 <header class="panel p-7">
-                    <div
-                        class="flex flex-wrap items-start justify-between gap-6"
-                    >
+                    <div class="flex flex-wrap items-start justify-between gap-6">
                         <div>
                             <p class="label">Nuxt demo scaffold</p>
-                            <h1
-                                class="max-w-3xl text-5xl leading-tight text-sand md:text-6xl"
-                            >
+                            <h1 class="max-w-3xl text-5xl leading-tight text-sand md:text-6xl">
                                 Capture a rough thought, refine it, and wire
                                 speech in behind clean server seams.
                             </h1>
@@ -148,18 +166,16 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
                     <p class="mt-6 max-w-3xl text-base leading-7 text-sand/72">
                         The UI is live now, local note persistence is in place,
                         and the external provider routes are scaffolded so you
-                        can swap demo handlers for real transcription, AI
-                        cleanup, and ElevenLabs playback without rebuilding the
-                        page flow.
+                        can swap the cleanup handler later while keeping the
+                        live ElevenLabs transcription and playback flow behind
+                        clean server seams.
                     </p>
                 </header>
 
                 <VoiceCaptureCard @recorded="handleRecorded" />
 
                 <section class="panel p-6">
-                    <div
-                        class="flex flex-wrap items-center justify-between gap-4"
-                    >
+                    <div class="flex flex-wrap items-center justify-between gap-4">
                         <div>
                             <p class="label">Voice pipeline</p>
                             <h2 class="text-3xl text-sand">
@@ -168,31 +184,26 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
                         </div>
 
                         <div class="flex flex-wrap gap-2">
-                            <button
-                                v-for="mode in voiceModes"
-                                :key="mode.value"
-                                class="pill transition"
-                                :class="
-                                    voiceMode === mode.value
-                                        ? 'border-coral/60 bg-coral/10 text-coral'
-                                        : 'hover:bg-white/5'
-                                "
-                                @click="voiceMode = mode.value"
-                            >
+                            <button v-for="mode in voiceModes" :key="mode.value" class="pill transition" :class="voiceMode === mode.value
+                                ? 'border-coral/60 bg-coral/10 text-coral'
+                                : 'hover:bg-white/5'
+                                " @click="voiceMode = mode.value">
                                 {{ mode.label }}
                             </button>
                         </div>
                     </div>
 
-                    <div
-                        class="mt-5 rounded-3xl border border-white/10 bg-black/15 p-5 text-sm text-sand/70"
-                    >
+                    <div class="mt-5 rounded-3xl border border-white/10 bg-black/15 p-5 text-sm text-sand/70">
                         <p v-if="latestRecording">
                             Latest clip is ready. Duration:
                             {{
                                 Math.round(latestRecording.durationMs / 100) /
                                 10
                             }}s.
+                            <template v-if="latestRecording.transcript">
+                                Transcript preview:
+                                "{{ latestRecording.transcript }}"
+                            </template>
                         </p>
                         <p v-else>
                             Record a clip above, then send it through
@@ -200,9 +211,7 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
                         </p>
                     </div>
 
-                    <div
-                        class="mt-6 flex flex-wrap items-center justify-between gap-4"
-                    >
+                    <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
                         <p class="text-sm text-sand/55">
                             {{
                                 statusMessage ||
@@ -210,13 +219,8 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
                             }}
                         </p>
 
-                        <button
-                            class="action-button bg-teal text-ink hover:bg-[#8ce2dd]"
-                            :disabled="
-                                !latestRecording || voiceStatus === 'loading'
-                            "
-                            @click="submitVoice"
-                        >
+                        <button class="action-button bg-teal text-ink hover:bg-[#8ce2dd]" :disabled="!latestRecording || voiceStatus === 'loading'
+                            " @click="submitVoice">
                             {{
                                 voiceStatus === "loading"
                                     ? "Processing..."
@@ -234,13 +238,11 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
                         <h2 class="text-2xl text-sand">
                             What you can learn next from here
                         </h2>
-                        <ul
-                            class="mt-4 space-y-3 text-sm leading-6 text-sand/68"
-                        >
+                        <ul class="mt-4 space-y-3 text-sm leading-6 text-sand/68">
                             <li>
-                                Replace the demo transcription endpoint with a
-                                real speech-to-text provider and keep the same
-                                client contract.
+                                Extend the transcription metadata with segment
+                                timings or speaker details if you want richer
+                                note context.
                             </li>
                             <li>
                                 Move note persistence from local storage to
@@ -259,20 +261,14 @@ const voiceModes: Array<{ value: CleanupMode; label: string }> = [
                         <p class="label">Status</p>
                         <h2 class="text-2xl text-sand">Current state</h2>
                         <div class="mt-4 space-y-3 text-sm text-sand/68">
-                            <div
-                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
-                            >
+                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                                 Notes stored locally in the browser.
                             </div>
-                            <div
-                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
-                            >
-                                Server endpoints are scaffolded with demo
-                                responses.
+                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+                                Transcription and playback run through
+                                ElevenLabs when credentials are configured.
                             </div>
-                            <div
-                                class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
-                            >
+                            <div class="rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                                 Detail page is ready for playback integration.
                             </div>
                         </div>
