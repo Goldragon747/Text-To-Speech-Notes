@@ -80,6 +80,9 @@ out
 
 # Nuxt.js build / generate output
 .nuxt
+.output
+.nitro
+.data
 dist
 
 # Gatsby files
@@ -137,3 +140,11 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Local Nuxt/Vite caches
+node_modules/.cache
+
+# OS and editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
